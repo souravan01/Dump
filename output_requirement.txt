@@ -1,0 +1,17 @@
+1.Storyline description of the business problem and how we can use this tool to overcome.
+2.MVP features
+3.User diagram
+4.high level architectural diagram of the solution
+5.How to sell the idea to target audience (audience is technical - Engineering Director and business - CTO)
+6.What can be done next
+7.Scenarios to be tested
+8.Guardrails to implement
+9.What to do to satisfy judging parametes :
+JUDGING PARAMETERS
+Criterion	Weight	What "Good" Looks Like
+Business Value	30%	Solves a real retail pain point; Leadership team can grasp the value in two sentences
+Technical Quality	25%	Clean architecture; appropriate model choice; no hardcoded workarounds
+Feasibility / Completeness	20%	Working end-to-end thin slice; demo runs without narrated workarounds
+Responsible AI / Governance	15%	PII handled; human-in-loop for sensitive decisions; outputs are auditable
+Demo Clarity	10%	Judges understand the before/after; business metric is clearly stated
+

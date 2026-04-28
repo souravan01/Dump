@@ -1,0 +1,68 @@
+BUSINESS PROBLEM & WHY IT MATTERS  
+Engineering leaders are under pressure to demonstrate the return on AI tooling investment — Copilot licences, Cursor subscriptions, Codeium seats — but have no reliable measure of how much code being merged was AI-generated versus human-authored, or how much of the AI-suggested code engineers actually kept versus rewrote. Without this data, adoption conversations are anecdotal and investment decisions are made blind.
+Signal instruments the PR lifecycle to answer two precise questions: what percentage of code in a submitted PR shows strong AI-generation signals, and what percentage of that AI-attributed code survived into the final approved and merged state. The result is an engineering organisation dashboard that gives CTOs and engineering managers a factual, per-team, per-service view of AI adoption depth and code acceptance quality — without requiring engineers to self-report or change their workflow.
+  PRIMARY USERS  
+CTO / VP Engineering (strategic AI investment view)
+Engineering Managers (team-level adoption and quality signal)
+Tech Leads (PR-level provenance during code review)
+DevEx / Platform Engineering teams (tooling effectiveness measurement)
+  DATA PACK NEEDED  
+PR diffs with AI signal metadata, per-engineer tool telemetry proxies, and a component ownership map.
+PR Lifecycle Snapshots (JSONL, ~120 records)
+{
+  "pr_id": "PR-5801",
+  "service": "pricing-service",
+  "team": "platform-commerce",
+  "author_id": "eng-047",
+  "submitted_at": "2025-03-14T09:22:00Z",
+  "merged_at": "2025-03-14T14:55:00Z",
+  "total_lines_added_at_submission": 284,
+  "total_lines_added_at_merge": 241,
+  "ai_flagged_lines_at_submission": 189,
+  "ai_flagged_lines_at_merge": 134,
+  "ai_submission_pct": 66.5,
+  "ai_acceptance_pct": 70.9,
+  "files_changed": ["PriceEngine.java", "PriceEngineTest.java"],
+  "ai_tool_hint": "copilot",
+  "review_cycle_count": 2,
+  "comments_on_ai_lines": 7
+}
+AI Signal Classification Log (JSONL, ~5,000 line-level rows)
+{
+  "pr_id": "PR-5801",
+  "file": "PriceEngine.java",
+  "line_range": [42, 67],
+  "classification": "AI_GENERATED",
+  "confidence": 0.87,
+  "signal_source": "pattern_classifier",
+  "survived_to_merge": true
+}
+Team / Service Registry (CSV)
+team_id, team_name, service_list, ai_tool_licensed, squad_size
+Weekly Org Rollup (CSV, ~26 weeks × 8 teams)
+week, team_id, prs_merged, avg_ai_submission_pct,
+avg_ai_acceptance_pct, total_ai_lines_merged
+Synthetic generation: Generate 120 PR snapshots across 8 teams and 20 services. For each PR, sample ai_submission_pct from Beta(a=3, b=2) distribution (skewed toward 40–80%). Set ai_acceptance_pct = ai_submission_pct × multiplier where multiplier ~ Normal(0.85, 0.15) clipped to [0.3, 1.0] — reflecting that engineers typically trim but rarely rewrite all AI code. Add 5% of PRs with near-zero AI signal (fully human-authored) and 5% at >95% (full AI generation). Line-level classification rows are derived from PR snapshots with added Gaussian noise on confidence scores.
+TECHNICAL APPROACH  (RECOMMENDATIONS ONLY BUT YOU CAN USE SOMETHING ELSE)  
+Ingestion: Two-stage pipeline. Stage 1 (classifier): for each PR diff, run a lightweight heuristic classifier that scores lines using a combination of: (a) structural pattern matching — AI tools produce characteristically complete, symmetrical code blocks with consistent naming; (b) comment density and docstring style proxies; (c) optional: if Copilot Business telemetry CSV is available, join on file+line range to get ground-truth AI suggestion flags. Stage 2 (diff delta): compare the submission-state diff against the merged-state diff to compute which AI-flagged lines survived review unchanged, were modified, or were deleted.
+Retrieval: No RAG layer. All signals are structured and passed directly to the LLM for narrative generation.
+Prompt / Logic: System: You are an engineering analytics assistant. Given a team's AI code provenance metrics for this week, write a 3-sentence digest: (1) state the AI submission rate and whether it is trending up/down vs last 4 weeks, (2) state the AI acceptance rate and what it implies about engineer confidence in AI output, (3) one actionable recommendation for the engineering manager. Be direct. Avoid generic AI commentary.
+Model: Claude Haiku for digest generation. All scoring is deterministic — LLM is narrative-only.
+UI: Two-view Streamlit app. View 1 — Org Dashboard: time-series line chart of avg AI submission % and acceptance % per team per week. Heat-map table: teams × weeks, cell colour = acceptance rate. View 2 — PR Drilldown: select a PR → bar chart of AI vs human lines at submission vs merge → file-level breakdown → LLM-generated review digest.
+MVP (5–6 hours): Pre-computed PR snapshot JSONL loaded directly (no live diff parsing required). Org dashboard with two charts. PR drilldown with line breakdown and LLM digest. Works entirely on synthetic data.
+Stretch Goals: Live diff parser that classifies lines in a pasted unified diff in real time. Correlation analysis: does higher AI acceptance rate correlate with lower post-merge incident rate? Per-file heatmap showing which files in a service are predominantly AI-authored. Export weekly report as PDF for EM circulation.
+  SIMPLE EVALUATION  
+Metric	Target
+Classifier precision	≥75% of lines labelled AI_GENERATED match ground-truth Copilot telemetry on 20 held-out PRs
+Acceptance delta accuracy	Computed acceptance % within ±5 percentage points of manually counted ground truth on 15 PRs
+Digest quality	Human rubric 1–5: does the weekly digest contain a genuinely actionable insight? Across 10 team digests
+Dashboard completeness	All 8 teams and all 26 weeks renderable with no missing data errors
+
+  DEMO SCRIPT  (60–90 SECONDS)  
+“The CTO opens Signal ahead of the monthly engineering all-hands. She selects the Platform Commerce team. The chart shows AI submission rate climbed from 28% in January to 61% in March — Copilot adoption is clearly accelerating. But the acceptance rate tells the more interesting story: it has held steady at 71%, meaning engineers are keeping roughly seven in ten AI-suggested lines. She drills into a specific PR — a complex pricing engine change. The breakdown shows 189 AI-flagged lines submitted; 134 survived to merge. Seven review comments targeted AI-generated blocks specifically. The digest reads: 'Acceptance rate of 71% is consistent with team average and suggests engineers are selectively editing rather than wholesale replacing AI output — a healthy signal. Recommendation: review the 7 review comments on AI blocks to identify whether a specific pattern is repeatedly failing review; a targeted prompt guide could lift acceptance rate by 10–15 points.' The CTO has a data-backed story for the board on AI ROI — for the first time.”
+  RISKS & GUARDRAILS  
+No individual attribution in dashboards — metrics are aggregated to team level. PR-level drilldown shows pr_id only; engineer IDs are never displayed in the UI.
+Classifier is probabilistic, not definitive — the UI labels outputs as "AI signal" not "AI-generated fact". Confidence scores are always shown.
+Consent and transparency — engineers should be aware that AI signal analysis is applied to PRs. Recommend communicating the tool's existence to the engineering org before deployment.
+No punitive use — system prompt and UI copy explicitly frame the metrics as adoption and quality signals, not performance evaluation. EM onboarding materials should reinforce this.
+Classifier bias — pattern-based heuristics may over-flag certain coding styles (e.g., very clean, well-structured human code). Ground-truth calibration against Copilot telemetry is strongly recommended before production use.
